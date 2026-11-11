@@ -26,7 +26,7 @@ import { SendDialog, openSend } from "./notes-send.js";
 
 // Runs [program, args, options?]; resolves when it worked, else throws its reason.
 async function attempt([cmd, args, opts], on) {
-  const r = await exec(cmd, args, on ? { on } : undefined).catch((e) => ({ failed: true, code: -1, stderr: e?.message ?? String(e) }));
+  const r = await exec(cmd, args, { timeout: EXEC_TIMEOUT_MS, ...(on ? { on } : {}) }).catch((e) => ({ failed: true, code: -1, stderr: e?.message ?? String(e) }));
   if (r.code === 0 || (opts?.anyExit && !r.failed)) return;
   throw new Error(r.stderr?.trim() || `${cmd} exited with ${r.code}`);
 }
@@ -43,6 +43,10 @@ async function attemptAll(plan) {
 
 const TABS = "file-actions.tabs";
 const DESKTOP_PLATFORMS = ["macos", "windows"];
+
+// Herdr's exec has a timeout (30 s by default): an editor that doesn't
+// answer in that time is not going to.
+const EXEC_TIMEOUT_MS = 30_000;
 
 const fail = (title, e) => notify({ title, body: e?.message ?? String(e), level: "error" });
 

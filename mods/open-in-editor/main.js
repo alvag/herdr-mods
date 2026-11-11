@@ -12,6 +12,10 @@ import { v_flex } from "gpui-base";
 import { closeOverlay, exec, focused, panes, props, spaces, theme, window as appWindow } from "herdr";
 import { editorOf, launchPlan } from "./editors.js";
 
+// Herdr's exec has a timeout (30 s by default): an editor that doesn't
+// answer in that time is not going to.
+const EXEC_TIMEOUT_MS = 30_000;
+
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
@@ -28,7 +32,7 @@ async function launch(editorId, folder, platform) {
   if (!plan.length) throw new Error("Not supported on this platform.");
   let last = "";
   for (const [cmd, args, opts] of plan) {
-    const r = await exec(cmd, args).catch((e) => ({ failed: true, code: -1, stderr: e?.message ?? String(e) }));
+    const r = await exec(cmd, args, { timeout: EXEC_TIMEOUT_MS }).catch((e) => ({ failed: true, code: -1, stderr: e?.message ?? String(e) }));
     if (r.code === 0 || (opts?.anyExit && !r.failed)) return;
     last = r.stderr?.trim() || `${cmd} exited with ${r.code}`;
   }

@@ -18,6 +18,11 @@ const KEY = "herdr-mods.updates";
 const state = () => shared(KEY) ?? {};
 const INSTALLED = installedKey(version);
 
+// Herdr's exec has a timeout (30 s by default): the network needs more than
+// that on a slow line, a launch needs only a moment.
+const NET_TIMEOUT_MS = 120_000;
+const LAUNCH_TIMEOUT_MS = 30_000;
+
 export default class ModsUpdates extends View {
   init(_props, cx) {
     cx.spawn(async (cx) => {
@@ -42,7 +47,7 @@ export default class ModsUpdates extends View {
     const was = state();
     const next = { ...was };
     let answered = false;
-    const r = Object.keys(version.mods).length ? await exec("git", lsRemoteArgs()).catch(() => null) : null;
+    const r = Object.keys(version.mods).length ? await exec("git", lsRemoteArgs(), { timeout: NET_TIMEOUT_MS }).catch(() => null) : null;
     const remote = r?.code === 0 ? parseLsRemote(r.stdout) : null;
     if (remote) {
       answered = true;
@@ -57,7 +62,7 @@ export default class ModsUpdates extends View {
     next.extNotified = { ...was.extNotified };
     const curl = appWindow()?.platform === "windows" ? "curl.exe" : "curl";
     for (const [name, { repo, path }] of Object.entries(ext)) {
-      const e = await exec(curl, curlArgs(contentsUrl(repo, path))).catch(() => null);
+      const e = await exec(curl, curlArgs(contentsUrl(repo, path)), { timeout: NET_TIMEOUT_MS }).catch(() => null);
       const tree = e?.code === 0 ? parseTree(e.stdout, path) : null;
       next.external[name] = tree ?? was.external?.[name];
       if (tree) answered = true;
@@ -77,7 +82,7 @@ export default class ModsUpdates extends View {
     const platform = appWindow()?.platform;
     for (const n of names) {
       const [cmd, args] = openCommand(platform, folderUrl(version.external[n].repo, version.external[n].path));
-      exec(cmd, args).catch(() => {});
+      exec(cmd, args, { timeout: LAUNCH_TIMEOUT_MS }).catch(() => {});
     }
     if (plan) run("tab.new", plan);
   }
