@@ -25,8 +25,8 @@ A small dialog says `Opening in <Editor>…` and closes by itself. On failure it
 
 ## Wiring (`scripts/wire/open-in-editor.mjs`)
 
-1. Clones Herdr's read-only `menu` and `spaces` mods as `my-menu` and `my-spaces`, and the `main` layout as `my-main`, if they don't exist yet.
-2. Patches them: the rows in the space menu, the sidebar opening `my-menu` (taller popup), and `my-main` using `my-spaces`.
+1. Clones Herdr 0.1.15's read-only `menu` and `spaces` mods as `my-menu` and `my-spaces`, and the `main` layout as `my-main`, if they don't exist yet.
+2. Patches them: the rows in the space menu, the sidebar opening `my-menu` with a taller popup (260 px in Herdr becomes 330 px, or 361 px when the file-manager row is added), and `my-main` using `my-spaces`.
 3. Switches to `my-main`; the installer then checks `my-menu` and `my-spaces` too.
 
 `my-main` is shared with [`file-actions`](file-actions.md); each one patches only its own part.

@@ -39,7 +39,7 @@ Lines: 11-17
 
 Herdr's editor tells no selection, so it's two keys: ⌘C copies the text, ⌘⌥C finds it in the file for its lines and wraps it. The context shortcut reads and writes the system clipboard through Herdr's native API (`read_from_clipboard` / `write_to_clipboard`), without launching `pbpaste` / `pbcopy`. Text that's in the file more than once takes the first place (the notification says "first match"). Text not from the file (nothing copied first) gets a reminder instead. The tab's header shows the keys.
 
-The `◌` stands for italics: Herdr's tab bar draws names as plain text, and italics would mean cloning it too. A tab reloads when its file changes on disk (on this computer); a file on another machine can't be watched, so its tab reloads when you come back to the Herdr window. While a file tab is focused, the Files panel keeps showing that file's folder. Which file each tab shows lives in `shared("file-actions.tabs")`; closed tabs are dropped from it on the next click.
+The `◌` stands for italics: Herdr's tab bar draws names as plain text, and italics would mean cloning it too. A tab reloads when its file changes on disk (on this computer); a file on another machine can't be watched, so its tab reloads when you come back to the Herdr window. While a file tab is focused, each copy of the Files panel keeps showing that file's folder. Herdr shares a mod's module scope between copies since 0.1.14, so the folder lives in the copy instead of the module. Which file each tab shows lives in `shared("file-actions.tabs")`; closed tabs are dropped from it on the next click.
 
 **Right-click** a file or folder:
 
@@ -156,10 +156,12 @@ grep -A3 cloned_from $H/mods/my-files/mod.json   # the version my-files was clon
 diff $H/mods/files/main.js $H/mods/my-files/main.js
 ```
 
-The `diff` should show only this mod's patches: the `openOverlay` / `run` / `menuHeight` / `openFile, viewerLocation` imports, `lastLocation` and `viewerLocation` in `location()`, the row's `.on_click` (`openFile`) and `.on_mouse_down("right", …)`, and the `image` / `icon` imports and the row's icon line (with file-icons), and the icon paths Herdr rewrites to `mods/my-files/` when it clones. Anything else means Herdr changed the Files panel. Then clone it again:
+The `diff` should show only this mod's patches: the `openOverlay` / `run` / `menuHeight` / `openFile, viewerLocation` imports, the row's `.on_click` (`openFile`) and `.on_mouse_down("right", …)`, `function location(state)` and `const key = (state) => …`, `state.lastLocation` in `location()`, `this.lastLocation = null;` in `init()`, and the `image` / `icon` imports and the row's icon line (with file-icons), and the icon paths Herdr rewrites to `mods/my-files/` when it clones. Anything else means Herdr changed the Files panel. Then clone it again:
 
 ```sh
-rm -rf ~/.config/herdr-app/mods/my-files
+H=~/.config/herdr-app
+mkdir -p $H/mods-backups
+mv $H/mods/my-files $H/mods-backups/my-files-$(date +%Y-%m-%dT%H-%M-%S)   # keep the old one aside
 npx github:alvag/herdr-mods file-actions
 ```
 
