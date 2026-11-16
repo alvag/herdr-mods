@@ -5,7 +5,8 @@
 // this mod never reads a token. Everything below main.js is pure and tested.
 import { View, div, image, svg } from "gpui-kit";
 import { HoverCard, h_flex, v_flex } from "gpui-base";
-import { exec, focused, theme, props, shared, setShared, appHome, checking } from "herdr";
+import { exec, focused, theme, props, shared, setShared, appHome } from "herdr";
+import * as herdr from "herdr";
 import { PROVIDERS } from "./providers/index.js";
 import { barModel, cardModel, chooseDensity, panelOnEnter } from "./lib/view.js";
 import { effectivePrefs, isOnBar, isShown, toggleOnBar, toggleProvider, toggleShowResetTime, toggleWindow } from "./lib/prefs.js";
@@ -64,7 +65,7 @@ export default class UsageLimits extends View {
 
   // Fetch whatever is due, then redraw (countdowns and pace move every minute).
   tick(cx, force) {
-    if (typeof checking === "function" && checking()) return;
+    if (typeof herdr.checking === "function" && herdr.checking()) return;
     const st = states();
     for (const p of PROVIDERS) {
       const every = st[p.id]?.installed === false ? MISSING_EVERY : FETCH_EVERY;
@@ -75,7 +76,7 @@ export default class UsageLimits extends View {
   }
 
   fetch(p, cx) {
-    if (typeof checking === "function" && checking()) return;
+    if (typeof herdr.checking === "function" && herdr.checking()) return;
     if (this.busy[p.id]) return;
     this.busy[p.id] = true;
     this.lastFetch[p.id] = now();
@@ -103,7 +104,7 @@ export default class UsageLimits extends View {
   // Terminal → its agent's process → that process's session. Any step failing means
   // no block at all: another session's numbers would be worse than none.
   readSession(cx) {
-    if (typeof checking === "function" && checking()) return;
+    if (typeof herdr.checking === "function" && herdr.checking()) return;
     if (this.sessionBusy) return; // a hung hc mustn't pile up; it re-reads below if focus moved
     const terminal = this.terminal;
     this.sessionAt = Date.now();

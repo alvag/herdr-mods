@@ -123,6 +123,8 @@ test("the patches apply to Herdr's Files mod as installed", { skip: !existsSync(
   const out = applyPatches(readFileSync(installed, "utf8"), filePatches());
   assert.doesNotMatch(out, /^(let|var)\s/m);
   assert.match(out, /state\.lastLocation/);
+  assert.doesNotMatch(out, /key\(\)/, "key() must carry the copy's state");
+  assert.doesNotMatch(out, /location\(\)/, "location() must carry the copy's state");
 });
 
 test("the icon patches apply to Herdr's Files mod as installed", { skip: !existsSync(installed) }, () => {

@@ -10,7 +10,8 @@
 // version.js is written by the installer.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, notify, run, setShared, shared, theme, window as appWindow, checking } from "herdr";
+import { exec, notify, run, setShared, shared, theme, window as appWindow } from "herdr";
+import * as herdr from "herdr";
 import { contentsUrl, curlArgs, externalNotice, folderUrl, idleLabel, installedKey, isOutdated, label, lsRemoteArgs, needsCheck, nextCheckMs, openCommand, outdatedExternal, parseLsRemote, parseTree, updatePlan, waitMs } from "./check.js";
 import version from "./version.js";
 
@@ -42,7 +43,7 @@ export default class ModsUpdates extends View {
 
   // Resolves false when nothing answered (offline), so the loop tries again sooner.
   async check() {
-    if (typeof checking === "function" && checking()) return true;
+    if (typeof herdr.checking === "function" && herdr.checking()) return true;
     const ext = version.external ?? {};
     if (!(Object.keys(version.mods).length || Object.keys(ext).length) || !needsCheck(state(), Date.now(), INSTALLED)) return true;
     const was = state();

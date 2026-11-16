@@ -62,9 +62,10 @@ grep -A3 cloned_from $H/mods/my-menu/mod.json   # the version my-menu was cloned
 grep -A3 cloned_from $H/mods/my-spaces/mod.json # the version my-spaces was cloned from
 diff $H/mods/menu/main.js $H/mods/my-menu/main.js
 diff $H/mods/spaces/main.js $H/mods/my-spaces/main.js
+diff $H/layouts/main.json $H/layouts/my-main.json
 ```
 
-The diffs should show only this mod's patches: the `Open in VS Code` / `Open in WebStorm` rows (and `Open in Finder` / `Open in Explorer` on macOS / Windows), the `openOverlay({ mod: "open-in-editor", kind: "dialog" … })` branch, the `my-menu` overlay in the sidebar with its taller height, and `my-main` using `my-spaces`. Anything else means Herdr changed the menu or spaces mod. Then clone it again:
+The first two diffs should show only this mod's patches: the `Open in VS Code` / `Open in WebStorm` rows (and `Open in Finder` / `Open in Explorer` on macOS / Windows), the `openOverlay({ mod: "open-in-editor", kind: "dialog" … })` branch, and the `my-menu` overlay in the sidebar with its taller height. The third diff should show only `my-main` using `my-spaces`. Anything else means Herdr changed the menu, spaces, or main layout. Then clone it again:
 
 ```sh
 H=~/.config/herdr-app

@@ -14,7 +14,7 @@ const LAYOUT = "my-main";
 // The patches to the menu mod, in order. Each one is [marker, from, to]:
 // a source that already has the marker is left alone (installing again is
 // safe), `from` is the text it replaces.
-export function menuPatches({ mod = MOD, menu = MENU, fileManager } = {}) {
+export function menuPatches({ mod = MOD, fileManager } = {}) {
   const patches = [
     // The Open in VS Code / WebStorm rows, the dialog overlay, and the icon.
     [`"${mod}", { editor: "vscode"`,
