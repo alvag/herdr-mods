@@ -14,6 +14,28 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const CLICK = `        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))`;
 
+// Previous versions of this wire kept `lastLocation` in module scope. Since
+// Herdr 0.1.14 shares module scope between copies, the current wire stores it
+// on the copy (`state.lastLocation`). Upgrade an old-patched clone before the
+// current patch chain runs.
+export function migrateLastLocation(source) {
+  const decl = `let lastLocation = null;`;
+  const oldViewer = `  if (pane?.mod === "${MOD}") { const v = viewerLocation(f?.tab, space?.id); if (v) return (lastLocation = v); }`;
+  const oldKeep = `  if (pane?.mod === "${MOD}" && lastLocation?.space === space?.id) return lastLocation;`;
+  const oldFallback = `  return (lastLocation = { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id });`;
+  const hasDecl = source.includes(decl);
+  const hasUses = source.includes(oldViewer) && source.includes(oldKeep) && source.includes(oldFallback);
+  if (!hasDecl && !hasUses) return source;
+  if (!hasDecl || !hasUses) {
+    throw new Error(`${FILES}/main.js was patched by an earlier installer but its lastLocation state is not in the expected form; remove the mod and install again.`);
+  }
+  return source
+    .replace(`${decl}\nfunction location() {`, `function location() {`)
+    .replace(oldViewer, `  if (pane?.mod === "${MOD}") { const v = viewerLocation(f?.tab, space?.id); if (v) return (state.lastLocation = v); }`)
+    .replace(oldKeep, `  if (pane?.mod === "${MOD}" && state.lastLocation?.space === space?.id) return state.lastLocation;`)
+    .replace(oldFallback, `  return (state.lastLocation = { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id });`);
+}
+
 // The patches to the Files panel, in order. Each one is [marker, from, to]:
 // a source that already has the marker is left alone (installing again is
 // safe), `from` is the text it replaces.
@@ -110,7 +132,7 @@ export default function wire({ home, herdr, patch }) {
           : run("tab.new", { name: entry.name, mod: "${MOD}", props: { view: path, root: this.root, on: this.on } }))`;
   if (source.includes(legacy)) source = source.replace(`        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx)${legacy}`, CLICK);
   try {
-    source = applyPatches(source, filePatches({ icons }));
+    source = applyPatches(migrateLastLocation(source), filePatches({ icons }));
   } catch (e) {
     throw new Error(`${files}: ${e.message}`);
   }

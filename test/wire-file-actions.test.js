@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyPatches, filePatches } from "../scripts/wire/file-actions.mjs";
+import { applyPatches, filePatches, migrateLastLocation } from "../scripts/wire/file-actions.mjs";
 
 // Herdr 0.1.16's mods/files/main.js, trimmed to the lines the hook patches.
 // The text is the real shipped source, so the anchors are the ones Herdr ships.
@@ -136,4 +136,65 @@ test("the icon patches apply to Herdr's Files mod as installed", { skip: !exists
   assert.match(out, /\.child\(image\(icon\(/);
   assert.ok(!out.includes(oldSvgIcon), "the old svg icon line is replaced");
   assert.ok(out.includes(newImageIcon), "the icon anchor patch replaced the svg line with image(icon(...))");
+});
+
+// Build the shape the previous wire (origin/main) left in my-files/main.js:
+// module-level `let lastLocation = null;` and bare `lastLocation` assignments.
+function previousWireLocationPatch(source) {
+  let s = source.replace(
+    `function location() {`,
+    `let lastLocation = null;\nfunction location() {`
+  );
+  s = s.replace(
+    `  return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };`,
+    `  if (pane?.mod === "file-actions" && lastLocation?.space === space?.id) return lastLocation;\n  return (lastLocation = { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id });`
+  );
+  s = s.replace(
+    `  if (pane?.mod === "file-actions" && lastLocation?.space === space?.id) return lastLocation;`,
+    `  if (pane?.mod === "file-actions") { const v = viewerLocation(f?.tab, space?.id); if (v) return (lastLocation = v); }\n  if (pane?.mod === "file-actions" && lastLocation?.space === space?.id) return lastLocation;`
+  );
+  return s;
+}
+
+test("a clone patched by the previous wire upgrades to the current form", () => {
+  const oldSource = previousWireLocationPatch(UPSTREAM);
+  const out = applyPatches(migrateLastLocation(oldSource), filePatches());
+  assert.doesNotMatch(out, /let lastLocation = null;/, "module-level lastLocation declaration must be removed");
+  assert.match(out, /function location\(state\) \{/);
+  assert.match(out, /state\.lastLocation/);
+  assert.match(out, /this\.lastLocation = null;/);
+});
+
+test("upgrading an old clone equals patching a fresh clone", () => {
+  const oldSource = previousWireLocationPatch(UPSTREAM);
+  const upgraded = applyPatches(migrateLastLocation(oldSource), filePatches());
+  const fresh = applyPatches(UPSTREAM, filePatches());
+  assert.equal(upgraded, fresh);
+});
+
+test("the upgraded result is idempotent", () => {
+  const oldSource = previousWireLocationPatch(UPSTREAM);
+  const upgraded = applyPatches(migrateLastLocation(oldSource), filePatches());
+  const again = applyPatches(upgraded, filePatches());
+  assert.equal(again, upgraded);
+});
+
+test("migration is a no-op on a fresh clone", () => {
+  assert.equal(migrateLastLocation(UPSTREAM), UPSTREAM);
+});
+
+test("migration is a no-op on a clone already in the current form", () => {
+  const current = applyPatches(UPSTREAM, filePatches());
+  assert.equal(migrateLastLocation(current), current);
+});
+
+test("a partial old clone is reported as a migration failure, not Herdr changed it", () => {
+  const partial = UPSTREAM.replace(
+    `function location() {`,
+    `let lastLocation = null;\nfunction location() {`
+  );
+  assert.throws(
+    () => migrateLastLocation(partial),
+    /lastLocation.*not in the expected form|cannot migrate/,
+  );
 });
