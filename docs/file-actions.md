@@ -143,7 +143,7 @@ Notes are kept in `shared("file-actions.notes")` (exported as `NOTES`) as `{ nex
 
 ## Maintenance: `my-files` doesn't receive Herdr's updates
 
-> **Known restriction.** `my-files` is a frozen copy of Herdr's `files` mod as it was when it was cloned. When Herdr ships a new version of the Files panel (fixes, new features), `my-files` keeps the old code. The files it shows are always current; its code is not.
+> **Known restriction.** `my-files` is a frozen copy of Herdr's `files` mod as it was in Herdr 0.1.16, when it was cloned. When Herdr ships a new version of the Files panel (fixes, new features), `my-files` keeps the old code. The files it shows are always current; its code is not.
 >
 > So this mod depends on checking, from time to time and after each Herdr update, whether `files` changed, and if it did, cloning it again.
 
