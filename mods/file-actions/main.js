@@ -230,7 +230,6 @@ export default class FileActions extends View {
     if (shown.value === undefined) return;
     const t = theme();
     this.code = EditorState.new({ language: languageOf(full), readonly: true, value: shown.value,
-      font_family: settings().font_family, font_size: 13,
       syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
   }
 
@@ -266,6 +265,7 @@ export default class FileActions extends View {
     this.notes ??= new NotesPanel();
     if (showing !== this.showing) { this.showing = showing; this.notes.reset(); this.follow(entry, cx); }
     this.refresh(entry, cx);
+    const font = this.code ? settings() : null;
     const keys = this.platform === "macos" ? "⌘C, then ⌘⌥C" : "Ctrl+C, then Ctrl+Alt+C";
     // Notes belong to the file, not to this tab. Adding one needs the file's text loaded.
     const file = { on: entry.on ?? null, root: entry.root, view: entry.view }, state = this.notes.state(file);
@@ -290,7 +290,11 @@ export default class FileActions extends View {
         .child(this.notes.addButton(t, state, add))
         .child(div().flex_none().text_size(12).text_color(t.dim).child(entry.root.split(/[\\/]/).pop())))
       .child(h_flex().flex_1().min_h(0)
-        .child(this.code ? Editor.new(this.code).flex_1().min_w(0).h_full()
+        .child(this.code
+          ? Editor.new(this.code)
+            .when(Boolean(font?.font_family), (el) => el.font_family(font.font_family))
+            .when(Boolean(font?.font_size), (el) => el.text_size(font.font_size))
+            .flex_1().min_w(0).h_full()
           : div().flex_1().min_w(0).p(12).text_color(t.dim).child(this.viewError ?? "Loading file…"))
         // The notes panel takes space only when there is something to show; with no
         // notes the editor keeps the full width. Add note in the toolbar still works.

@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   checkName, claimTab, contextOf, copyPlan, pastePlan, createError, deletePlan, languageOf, planOpen, previewOf, tabTitle, mentionOf, openPlan, pasteBlocker, pasteSteps, pickAgent, reloadOnFocus, runSteps, createPlan, menuHeight, menuItems, opensImage, pathsOf, revealPlan, targetFolder,
 } from "../mods/file-actions/actions.js";
+
+const repo = join(fileURLToPath(import.meta.url), "..", "..");
 
 const ids = (items) => items.map((it) => it.id);
 // PowerShell that turns UTF-8 base64 back into the text.
@@ -329,4 +336,137 @@ test("context: Windows line endings in the file or the clipboard still match", (
   const crlf = "a\r\nb\r\nc\r\n";
   assert.equal(contextOf(crlf, "b\nc", "f.txt").text, "File: f.txt\nLines: 2-3\n\n```txt\nb\nc\n```");
   assert.equal(contextOf("a\nb\nc\n", "b\r\nc\r\n", "f.txt").text, "File: f.txt\nLines: 2-3\n\n```txt\nb\nc\n```");
+});
+
+test("viewer: Editor reads font_family and font_size dynamically from settings(), not hardcoded 13", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "file-actions-viewer-"));
+  try {
+    const modDst = join(tmp, "file-actions");
+    cpSync(join(repo, "mods", "file-actions"), modDst, { recursive: true });
+
+    const chainStub = `
+function el(kind, initial = {}) {
+  const node = { kind, calls: [], ...initial };
+  const proxy = new Proxy(node, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (prop === "when") {
+        return (cond, fn) => {
+          if (cond) fn(proxy);
+          return proxy;
+        };
+      }
+      return (...args) => {
+        target.calls.push([prop, args]);
+        return proxy;
+      };
+    },
+  });
+  return proxy;
+}
+`;
+    const herdrStub = `
+let currentSettings = { font_family: "JetBrains Mono", font_size: 16 };
+export function __setSettings(next) { currentSettings = next; }
+export function settings() { return currentSettings; }
+export function theme() { return { background: "#000", border: "#111", foreground: "#fff", dim: "#888", ansi1: "#1", ansi2: "#2", ansi3: "#3", ansi4: "#4", ansi5: "#5", ansi6: "#6", solid: "#7", solid_foreground: "#8", input: "#9", raised: "#a", blocked: "#b", accent: "#c", popover: "#d", hover: "#e", selected: "#f", muted: "#0" }; }
+export function props() { return { view: "a.js", root: "/r", on: null }; }
+export function shared() { return {}; }
+export function setShared() {}
+export function spaces() { return []; }
+export function panes() { return []; }
+export function focused() { return null; }
+export function agents() { return []; }
+export function exec() { return Promise.resolve({ code: 0, stdout: "", stderr: "" }); }
+export function run() {}
+export function notify() {}
+export function openOverlay() {}
+export function closeOverlay() {}
+export function readTextFile() { return Promise.resolve("const x = 1;\\n"); }
+export function watchFolder() { return new Promise(() => {}); }
+export const window = () => ({ platform: "macos", active: true });
+`;
+    const gpuiKitStub = `${chainStub}
+export class View {}
+export const div = () => el("div");
+export const svg = () => el("svg");
+`;
+    const gpuiBaseStub = `${chainStub}
+export const editorStateCalls = [];
+export const editorCalls = [];
+export const v_flex = () => el("v_flex");
+export const h_flex = () => el("h_flex");
+export const InputState = { new: () => ({ on() {}, focus() {}, value: () => "" }) };
+export const Input = { new: () => el("Input") };
+export const Checkbox = { new: () => el("Checkbox") };
+export const TextareaState = { new: () => ({ focus() {}, release() {}, value: () => "" }) };
+export const Textarea = { new: () => el("Textarea") };
+export const EditorState = {
+  new(opts) {
+    editorStateCalls.push(opts);
+    return { opts, release() {} };
+  },
+};
+export const Editor = {
+  new(state) {
+    const node = el("Editor", { state });
+    editorCalls.push(node);
+    return node;
+  },
+};
+`;
+    const pkg = JSON.stringify({ type: "module", main: "index.js" });
+    for (const [name, src] of [
+      ["herdr", herdrStub],
+      ["gpui-kit", gpuiKitStub],
+      ["gpui-base", gpuiBaseStub],
+    ]) {
+      mkdirSync(join(modDst, "node_modules", name), { recursive: true });
+      writeFileSync(join(modDst, "node_modules", name, "package.json"), pkg);
+      writeFileSync(join(modDst, "node_modules", name, "index.js"), src);
+    }
+
+    writeFileSync(join(tmp, "run.mjs"), `
+import { __setSettings } from "${pathToFileURL(join(modDst, "node_modules", "herdr", "index.js")).href}";
+import { editorStateCalls, editorCalls } from "${pathToFileURL(join(modDst, "node_modules", "gpui-base", "index.js")).href}";
+import FileActions from "${pathToFileURL(join(modDst, "main.js")).href}";
+
+const cx = { focus_handle: () => ({ focus() {} }), spawn: () => {}, notify: () => {}, timer: { after: () => {} } };
+const view = new FileActions();
+view.init({}, cx);
+view.showing = "|/r/a.js";
+view.gen = 1;
+await view.load("/r/a.js", null, 1);
+
+view.viewer(cx);
+__setSettings({ font_family: "Fira Code", font_size: 19 });
+view.viewer(cx);
+__setSettings({});
+view.viewer(cx);
+
+console.log(JSON.stringify({
+  stateOpts: editorStateCalls[0],
+  renders: editorCalls.map((node) => node.calls),
+}));
+`);
+    const out = JSON.parse(execFileSync(process.execPath, ["run.mjs"], { cwd: tmp, encoding: "utf8" }));
+
+    assert.equal("font_size" in out.stateOpts, false, "EditorState.new must not hardcode font_size");
+    assert.equal("font_family" in out.stateOpts, false, "EditorState.new must not freeze font_family");
+    assert.deepEqual(
+      out.renders[0].filter(([name]) => name === "font_family" || name === "text_size"),
+      [["font_family", ["JetBrains Mono"]], ["text_size", [16]]],
+    );
+    assert.deepEqual(
+      out.renders[1].filter(([name]) => name === "font_family" || name === "text_size"),
+      [["font_family", ["Fira Code"]], ["text_size", [19]]],
+    );
+    assert.deepEqual(
+      out.renders[2].filter(([name]) => name === "font_family" || name === "text_size"),
+      [],
+      "missing font settings must not pass undefined to font_family() or text_size()",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

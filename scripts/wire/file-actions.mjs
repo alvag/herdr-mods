@@ -49,8 +49,8 @@ export function filePatches({ mod = MOD, icons = false } = {}) {
   return [
     // The right-click popup, and the helpers it needs.
     [`from "./${mod}.js"`,
-      `import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window } from "herdr";`,
-      `import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, openOverlay } from "herdr";
+      `import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";`,
+      `import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, openOverlay } from "herdr";
 import { menuHeight } from "./${mod}.js";`],
     [`mod: "${mod}", kind: "popup"`, CLICK,
       `${CLICK}

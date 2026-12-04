@@ -10,13 +10,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyPatches, filePatches, migrateLastLocation } from "../scripts/wire/file-actions.mjs";
 
-// Herdr 0.1.16's mods/files/main.js, trimmed to the lines the hook patches.
+// Herdr 0.1.20's mods/files/main.js, trimmed to the lines the hook patches.
 // The text is the real shipped source, so the anchors are the ones Herdr ships.
 // The clone itself has `mods/my-files/` paths, which the icon test normalizes.
 const UPSTREAM = `// A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
 
 function location() {
   const space = spaces().find(s => s.active), f = focused();
@@ -63,7 +63,10 @@ export default class Files extends View {
 
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
-    return v_flex().id("files").size_full();
+    const t = theme();
+    const bare = props()?.bare === true;
+    return v_flex().id("files").size_full()
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border));
   }
 }
 `;
@@ -79,6 +82,8 @@ test("the folder a file tab came from lives in the copy, not in the module scope
     /^(let|var)\s/m,
     "the patched clone must not keep module-level state: Herdr shares it between copies",
   );
+  assert.match(out, /import \{[^}]*\bprops\b[^}]*\bopenOverlay\b[^}]*\} from "herdr";/);
+  assert.match(out, /const bare = props\(\)\?\.bare === true;/);
   assert.match(out, /function location\(state\) \{/);
   assert.match(out, /state\.lastLocation/);
   assert.match(out, /this\.lastLocation = null;/);
@@ -162,6 +167,8 @@ test("a clone patched by the previous wire upgrades to the current form", () => 
   const oldSource = previousWireLocationPatch(UPSTREAM);
   const out = applyPatches(migrateLastLocation(oldSource), filePatches());
   assert.doesNotMatch(out, /let lastLocation = null;/, "module-level lastLocation declaration must be removed");
+  assert.match(out, /import \{[^}]*\bprops\b[^}]*\bopenOverlay\b[^}]*\} from "herdr";/);
+  assert.match(out, /const bare = props\(\)\?\.bare === true;/);
   assert.match(out, /function location\(state\) \{/);
   assert.match(out, /state\.lastLocation/);
   assert.match(out, /this\.lastLocation = null;/);
