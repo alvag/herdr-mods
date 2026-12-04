@@ -4,6 +4,7 @@
 //   node scripts/install.mjs                 every mod in mods/
 //   node scripts/install.mjs open-in-editor  only the named ones
 //   npx github:alvag/herdr-mods [names]      same, without cloning this repo
+//   node scripts/install.mjs powertools      install the portable Power Tools setup
 //   node scripts/install.mjs track <name> <owner/repo> <path>   watch someone else's mod
 //   node scripts/install.mjs untrack <name>                     stop watching it
 //
@@ -22,6 +23,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { contentsUrl, parseLsRemote, parseTree } from "../mods/mods-updates/check.js";
 import { addEntry, parseRegistry, parseTrackArgs, removeEntry } from "./external.mjs";
+import { installPowertools } from "./powertools/install.mjs";
 import { selectMods, withNotifier } from "./select.mjs";
 import { commitFromLock, parseVersion, recordedMods, renderVersion } from "./version.mjs";
 
@@ -45,8 +47,17 @@ const versionFile = join(home, "mods", "mods-updates", "version.js");
 const readVersion = () => parseVersion(existsSync(versionFile) ? readFileSync(versionFile, "utf8") : "");
 const writeIfChanged = (file, text) => { if (!existsSync(file) || readFileSync(file, "utf8") !== text) writeFileSync(file, text); };
 
-// track/untrack: edit the registry, refresh version.js, install nothing else.
+// powertools / track / untrack: subcommands handled before normal mod selection.
 const [command, ...rest] = process.argv.slice(2);
+if (command === "powertools") {
+  try {
+    installPowertools({ home, args: rest });
+    process.exit(0);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}
 if (command === "track" || command === "untrack") {
   try {
     const previous = readVersion();

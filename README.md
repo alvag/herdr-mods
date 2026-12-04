@@ -44,6 +44,17 @@ npm run install-mod -- open-in-editor   # only the named ones
 
 An unknown name stops before copying anything and lists the available mods.
 
+## Power Tools setup
+
+To install the customized Power Tools setup (14 Power Tools mods + `reviewer`, `desktop-notifications`, `image-viewer`, and `usage-limits` from `nozikov/herdr-usage-limits`, custom `spaces-sidebar` and `tabs-names` patches, `layouts/powertools.json`, and safe `keys.json` merge):
+
+```sh
+npx github:alvag/herdr-mods powertools   # without cloning
+npm run install-powertools               # from a clone
+```
+
+See [`docs/powertools.md`](docs/powertools.md) for prerequisites, included mods, updating, and switching back to `my-main`.
+
 ## Update
 
 Run the same install command again. There is no separate update step: the mods are copied again and patches already applied are skipped.
