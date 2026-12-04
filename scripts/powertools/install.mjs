@@ -29,9 +29,23 @@ import {
   tabsNamesPatches,
 } from "./patches.mjs";
 
+export function buildCloneArgs(repo, destDir) {
+  return [
+    "clone",
+    "-c",
+    "core.autocrlf=false",
+    "-c",
+    "core.eol=lf",
+    "--depth",
+    "1",
+    `https://github.com/${repo}.git`,
+    destDir,
+  ];
+}
+
 function defaultFetchRepo(repo, destDir) {
   try {
-    execFileSync("git", ["clone", "--depth", "1", `https://github.com/${repo}.git`, destDir], {
+    execFileSync("git", buildCloneArgs(repo, destDir), {
       stdio: "pipe",
     });
   } catch (err) {

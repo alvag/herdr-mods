@@ -22,7 +22,7 @@ import {
   POWERTOOLS_MODS,
   POWERTOOLS_REPO,
 } from "../scripts/powertools/config.mjs";
-import { installPowertools } from "../scripts/powertools/install.mjs";
+import { buildCloneArgs, installPowertools } from "../scripts/powertools/install.mjs";
 
 const SPACES_MAIN_FIXTURE = `import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -210,7 +210,8 @@ const UPSTREAM_KEYS_FIXTURE = {
   },
 };
 
-function makeStubFetcher({ breakSpacesMain = false, fetched = [] } = {}) {
+function makeStubFetcher({ breakSpacesMain = false, crlf = false, fetched = [] } = {}) {
+  const format = (text) => (crlf ? text.replace(/\r?\n/g, "\r\n") : text);
   return (repo, destDir) => {
     fetched.push(repo);
     mkdirSync(destDir, { recursive: true });
@@ -222,10 +223,10 @@ function makeStubFetcher({ breakSpacesMain = false, fetched = [] } = {}) {
           const mainSource = breakSpacesMain
             ? SPACES_MAIN_FIXTURE.replace("fixed: Boolean(tree)", "fixed: true")
             : SPACES_MAIN_FIXTURE;
-          writeFileSync(join(modDir, "main.js"), mainSource);
-          writeFileSync(join(modDir, "menu.js"), SPACES_MENU_FIXTURE);
+          writeFileSync(join(modDir, "main.js"), format(mainSource));
+          writeFileSync(join(modDir, "menu.js"), format(SPACES_MENU_FIXTURE));
         } else if (mod.name === "tabs-names") {
-          writeFileSync(join(modDir, "main.js"), TABS_NAMES_FIXTURE);
+          writeFileSync(join(modDir, "main.js"), format(TABS_NAMES_FIXTURE));
         } else {
           writeFileSync(join(modDir, "main.js"), `// ${mod.name}\nexport default {};\n`);
         }
@@ -668,6 +669,52 @@ test("CLI dispatch rejects unexpected arguments without touching HERDR_APP_HOME"
     assert.match(res.stderr, /Usage: herdr-mods powertools/);
     assert.deepEqual(readdirSync(home), ["keys.json"]);
     assert.equal(readFileSync(join(home, "keys.json"), "utf8"), '{"global":{}}\n');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("buildCloneArgs disables core.autocrlf and forces core.eol=lf", () => {
+  assert.deepEqual(buildCloneArgs("owner/repo", "/tmp/dest"), [
+    "clone",
+    "-c",
+    "core.autocrlf=false",
+    "-c",
+    "core.eol=lf",
+    "--depth",
+    "1",
+    "https://github.com/owner/repo.git",
+    "/tmp/dest",
+  ]);
+});
+
+test("installPowertools patches CRLF upstream files cleanly and writes LF output", () => {
+  const home = mkdtempSync(join(tmpdir(), "herdr-pt-crlf-"));
+  try {
+    const result = installPowertools({
+      home,
+      fetchRepo: makeStubFetcher({ crlf: true }),
+      herdr: () => {},
+      hasTool: () => true,
+      log: () => {},
+      warn: () => {},
+    });
+
+    assert.deepEqual(result.mods, ALL_MOD_NAMES);
+
+    const spacesMain = readFileSync(join(home, "mods", "spaces-sidebar", "main.js"), "utf8");
+    assert.match(spacesMain, /function repoBadge\(name\)/);
+    assert.match(spacesMain, /fixed: false/);
+    assert.equal(spacesMain.includes("\r"), false);
+
+    const spacesMenu = readFileSync(join(home, "mods", "spaces-sidebar", "menu.js"), "utf8");
+    assert.doesNotMatch(spacesMenu, /tg\.nested \? \[\]/);
+    assert.equal(spacesMenu.includes("\r"), false);
+
+    const tabsMain = readFileSync(join(home, "mods", "tabs-names", "main.js"), "utf8");
+    assert.match(tabsMain, /review: 76/);
+    assert.match(tabsMain, /panelButton\("reviewer", "Review", "mods\/reviewer\/comment\.svg"\)/);
+    assert.equal(tabsMain.includes("\r"), false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

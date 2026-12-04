@@ -1,16 +1,21 @@
 // Marker-guarded source patches for Power Tools mods (spaces-sidebar and tabs-names).
 
+const normalizeLineEndings = (text) => text.replace(/\r\n?/g, "\n");
+
 // Applies [marker, from, to] patches in order. A marker already present means
 // the patch is applied; a missing anchor throws naming `label` when provided.
 export function applyPatches(source, patches, label) {
-  let out = source;
+  let out = normalizeLineEndings(source);
   for (const [marker, from, to] of patches) {
-    if (out.includes(marker)) continue;
-    if (!out.includes(from)) {
+    const normMarker = normalizeLineEndings(marker);
+    const normFrom = normalizeLineEndings(from);
+    const normTo = normalizeLineEndings(to);
+    if (out.includes(normMarker)) continue;
+    if (!out.includes(normFrom)) {
       const prefix = label ? `${label}: ` : "";
-      throw new Error(`${prefix}anchor not found, upstream changed it:\n${from}`);
+      throw new Error(`${prefix}anchor not found, upstream changed it:\n${normFrom}`);
     }
-    out = out.replace(from, () => to);
+    out = out.replace(normFrom, () => normTo);
   }
   return out;
 }

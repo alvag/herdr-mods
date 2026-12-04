@@ -259,6 +259,34 @@ test("tabsNamesPatches wires Review toolbar button, TOOL_WIDTH.review, and syncP
   );
 });
 
+test("applyPatches normalizes CRLF inputs across all patch sets, stays idempotent on CRLF-patched input, and reports missing anchors", () => {
+  const toCrlf = (text) => text.replace(/\r?\n/g, "\r\n");
+  const cases = [
+    [SPACES_MAIN_FIXTURE, spacesSidebarMainPatches(), "spaces-sidebar/main.js"],
+    [SPACES_MENU_FIXTURE, spacesSidebarMenuPatches(), "spaces-sidebar/menu.js"],
+    [TABS_NAMES_FIXTURE, tabsNamesPatches(), "tabs-names/main.js"],
+  ];
+
+  for (const [fixture, patches, label] of cases) {
+    const lfOut = applyPatches(fixture, patches, label);
+    const crlfOut = applyPatches(toCrlf(fixture), patches, label);
+    assert.equal(crlfOut, lfOut, `${label}: CRLF output must match LF output`);
+    assert.equal(crlfOut.includes("\r"), false, `${label}: output must use LF`);
+    assert.equal(applyPatches(toCrlf(crlfOut), patches, label), lfOut, `${label}: CRLF re-run must be idempotent`);
+  }
+
+  const crlfPatch = [["mark\r\nline", "a\r\nb", "a\r\nmark\r\nline\r\nb"]];
+  const patched = applyPatches("x\r\na\r\nb\r\ny", crlfPatch, "synthetic.js");
+  assert.equal(patched, "x\na\nmark\nline\nb\ny");
+  assert.equal(applyPatches(toCrlf(patched), crlfPatch, "synthetic.js"), patched);
+
+  const brokenCrlf = toCrlf(SPACES_MAIN_FIXTURE.replace("fixed: Boolean(tree)", "fixed: true"));
+  assert.throws(
+    () => applyPatches(brokenCrlf, spacesSidebarMainPatches(), "spaces-sidebar/main.js"),
+    /spaces-sidebar\/main\.js.*anchor not found/,
+  );
+});
+
 const UPSTREAM_ROOT = "/Users/max/Personal/repos/herdr-powertools";
 const upstreamSpacesMain = tryRead(join(UPSTREAM_ROOT, "packages/spaces-sidebar/mods/spaces-sidebar/main.js"));
 const upstreamSpacesMenu = tryRead(join(UPSTREAM_ROOT, "packages/spaces-sidebar/mods/spaces-sidebar/menu.js"));
