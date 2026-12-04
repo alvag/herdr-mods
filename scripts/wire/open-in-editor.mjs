@@ -1,60 +1,73 @@
 // Wires open-in-editor into the space right-click menu.
 //
-// Herdr's own `menu` and `spaces` mods are read-only, so this clones them as
-// `my-menu` and `my-spaces`, and clones the `main` layout as `my-main` with
-// its sidebar pointing at `my-spaces`. Clones don't receive Herdr's updates.
-import { existsSync } from "node:fs";
+// Herdr's own `sheet-side` mod is read-only, so this clones it as
+// `my-sheet-side`, and clones the `main` layout as `my-main` with only its
+// `spaces` block pointing at `my-sheet-side`. Clones don't receive Herdr's updates.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MOD = "open-in-editor";
-export const MENU = "my-menu";
-export const SPACES = "my-spaces";
+export const SHEET_SIDE = "my-sheet-side";
 const LAYOUT = "my-main";
 
-// The patches to the menu mod, in order. Each one is [marker, from, to]:
-// a source that already has the marker is left alone (installing again is
-// safe), `from` is the text it replaces.
-export function menuPatches({ mod = MOD, fileManager } = {}) {
+const find = (node, test) => test(node) ? node : (node.children ?? []).reduce((hit, c) => hit ?? find(c, test), null);
+
+// The patches to my-sheet-side/menus.js, in order. Each one is [marker, from, to]:
+// a source that already has the marker is left alone (installing again is safe),
+// `from` is the text it replaces.
+export function menusPatches({ mod = MOD, fileManager } = {}) {
   const patches = [
-    // The Open in VS Code / WebStorm rows, the dialog overlay, and the icon.
-    [`"${mod}", { editor: "vscode"`,
-      `        ["Close", "space.close", { id: tg.id }],`,
-      `        ["Open in VS Code", "${mod}", { editor: "vscode", space: tg.id }],
-        ["Open in WebStorm", "${mod}", { editor: "webstorm", space: tg.id }],
-        ["Close", "space.close", { id: tg.id }],`],
     [`mod: "${mod}", kind: "dialog"`,
-      `    else run(it[1], it[2]);`,
-      `    else if (it[1] === "${mod}") openOverlay({ mod: "${mod}", kind: "dialog", width: 460, height: 112, props: it[2] });
-    else run(it[1], it[2]);`],
-    [`\`mods/${mod}/\${it[2].editor}.svg\``,
-      `svg(menuIcon(it[1]))`,
-      `svg(it[1] === "${mod}" ? \`mods/${mod}/\${it[2].editor}.svg\` : menuIcon(it[1]))`],
+      `    const { space: id } = this.options;`,
+      `    const { space: id } = this.options;
+    const openIn = (label, editor) => ({ label, icon: \`mods/${mod}/\${editor}.svg\`, action: () => {
+      closeOverlay(props().overlay);
+      openOverlay({ mod: "${mod}", kind: "dialog", width: 460, height: 112, props: { editor, space: id } });
+    } });`],
+    [`openIn("Open in VS Code", "vscode")`,
+      `      { ...command("Close", "x", "space.close"), separated: true },`,
+      `      openIn("Open in VS Code", "vscode"),
+      openIn("Open in WebStorm", "webstorm"),
+      { ...command("Close", "x", "space.close"), separated: true },`],
+    [`item.icon.includes("/") ? svg(item.icon)`,
+      `.child(icon(item.icon, 14).text_color(t.muted))`,
+      `.child((item.icon.includes("/") ? svg(item.icon).size(14).flex_none() : icon(item.icon, 14)).text_color(t.muted))`],
   ];
   if (fileManager) {
     patches.push(
-      [`editor: "finder"`,
-        `        ["Open in WebStorm", "${mod}", { editor: "webstorm", space: tg.id }],`,
-        `        ["Open in WebStorm", "${mod}", { editor: "webstorm", space: tg.id }],
-        ["Open in ${fileManager}", "${mod}", { editor: "finder", space: tg.id }],`],
+      [`openIn("Open in ${fileManager}", "finder")`,
+        `      openIn("Open in WebStorm", "webstorm"),`,
+        `      openIn("Open in WebStorm", "webstorm"),
+      openIn("Open in ${fileManager}", "finder"),`],
     );
   }
   return patches;
 }
 
-// The patches to the spaces mod, in order.
-export function spacesPatches({ menu = MENU, fileManager } = {}) {
-  const height = fileManager ? 361 : 330;
-  const patches = [
-    [`mod: "${menu}"`,
-      `openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260,`,
-      `openOverlay({ mod: "${menu}", kind: "popup", width: 200, height: ${height},`],
+// The patches to my-sheet-side/spaces.js, in order.
+export function spacesPatches({ sheetSide = SHEET_SIDE, fileManager } = {}) {
+  const height = fileManager ? 400 : 368;
+  return [
+    [`mod: "${sheetSide}", kind: "popup", width: 216,`,
+      `openOverlay({ mod: "sheet-side", kind: "popup", width: 216,`,
+      `openOverlay({ mod: "${sheetSide}", kind: "popup", width: 216,`],
+    [`mod: "${sheetSide}", kind: "popup", width: 216, height: ${height}, props: { menu: "space"`,
+      `mod: "${sheetSide}", kind: "popup", width: 216, height: 260, props: { menu: "space"`,
+      `mod: "${sheetSide}", kind: "popup", width: 216, height: ${height}, props: { menu: "space"`],
   ];
-  if (fileManager) {
-    patches.push(
-      [`width: 200, height: 361,`, `width: 200, height: 330,`, `width: 200, height: 361,`],
-    );
+}
+
+// The layout with only the `spaces` block switched to `my-sheet-side`, or null when already switched.
+export function withSpacesMod(layout, file, { sheetSide = SHEET_SIDE } = {}) {
+  const node = find(layout, (n) => n.id === "spaces");
+  if (!node) throw new Error(`${file}: spaces block not found, Herdr changed it`);
+  if (node.content?.mod === sheetSide) return null;
+  if (node.content?.mod !== "sheet-side") {
+    throw new Error(`${file}: expected spaces block mod "sheet-side", found ${JSON.stringify(node.content?.mod)}`);
   }
-  return patches;
+  const out = structuredClone(layout);
+  find(out, (n) => n.id === "spaces").content.mod = sheetSide;
+  return out;
 }
 
 // Applies the patches to a source. A marker already in the source means the
@@ -70,23 +83,25 @@ export function applyPatches(source, patches) {
 }
 
 export default function wire({ home, herdr, patch }) {
-  if (!existsSync(join(home, "mods", MENU))) herdr("do", "mod.clone", JSON.stringify({ name: "menu", as: MENU }));
-  if (!existsSync(join(home, "mods", SPACES))) herdr("do", "mod.clone", JSON.stringify({ name: "spaces", as: SPACES }));
+  if (!existsSync(join(home, "mods", SHEET_SIDE))) herdr("do", "mod.clone", JSON.stringify({ name: "sheet-side", as: SHEET_SIDE }));
   // layout.clone also switches the window to the clone.
   if (!existsSync(join(home, "layouts", `${LAYOUT}.json`))) herdr("do", "layout.clone", JSON.stringify({ name: "main", as: LAYOUT }));
 
   const fileManager = { darwin: "Finder", win32: "Explorer" }[process.platform];
 
-  const menu = join(home, "mods", MENU, "main.js");
-  for (const p of menuPatches({ fileManager })) patch(menu, ...p);
+  const menus = join(home, "mods", SHEET_SIDE, "menus.js");
+  for (const p of menusPatches({ fileManager })) patch(menus, ...p);
 
-  const spaces = join(home, "mods", SPACES, "main.js");
+  const spaces = join(home, "mods", SHEET_SIDE, "spaces.js");
   for (const p of spacesPatches({ fileManager })) patch(spaces, ...p);
 
-  patch(join(home, "layouts", `${LAYOUT}.json`), `"mod": "${SPACES}"`,
-    `"mod": "spaces"`,
-    `"mod": "${SPACES}"`);
+  const file = join(home, "layouts", `${LAYOUT}.json`);
+  const next = withSpacesMod(JSON.parse(readFileSync(file, "utf8")), file);
+  if (next) {
+    writeFileSync(file, JSON.stringify(next, null, 2) + "\n");
+    console.log(`patched ${file}`);
+  }
 
   herdr("do", "layout.switch", JSON.stringify({ name: LAYOUT }));
-  return { checks: [MENU, SPACES], note: `right-click a space in the sidebar of layout "${LAYOUT}".` };
+  return { checks: [SHEET_SIDE], note: `right-click a space in the sidebar of layout "${LAYOUT}".` };
 }
