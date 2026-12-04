@@ -18,6 +18,7 @@ import version from "./version.js";
 const KEY = "herdr-mods.updates";
 const state = () => shared(KEY) ?? {};
 const INSTALLED = installedKey(version);
+const isHidden = () => appWindow()?.visible === false;
 
 // Herdr's exec has a timeout (30 s by default): the network needs more than
 // that on a slow line, a launch needs only a moment.
@@ -26,13 +27,42 @@ const LAUNCH_TIMEOUT_MS = 30_000;
 
 export default class ModsUpdates extends View {
   init(_props, cx) {
+    this.paused = false;
+    this.looping = false;
+    this.startLoop(cx);
+  }
+
+  startLoop(cx) {
+    if (this.looping) return;
+    if (isHidden()) {
+      this.paused = true;
+      return;
+    }
+    this.paused = false;
+    this.looping = true;
     cx.spawn(async (cx) => {
-      for (;;) {
-        const wait = state().installed === INSTALLED ? waitMs(state().checked ?? null, Date.now()) : 0;
-        if (wait) await new Promise((done) => cx.timer.after(wait, done));
-        const answered = await this.check();
-        cx.notify();
-        await new Promise((done) => cx.timer.after(nextCheckMs(answered), done));
+      try {
+        for (;;) {
+          if (isHidden()) {
+            this.paused = true;
+            return;
+          }
+          const wait = state().installed === INSTALLED ? waitMs(state().checked ?? null, Date.now()) : 0;
+          if (wait) await new Promise((done) => cx.timer.after(wait, done));
+          if (isHidden()) {
+            this.paused = true;
+            return;
+          }
+          const answered = await this.check();
+          cx.notify();
+          if (isHidden()) {
+            this.paused = true;
+            return;
+          }
+          await new Promise((done) => cx.timer.after(nextCheckMs(answered), done));
+        }
+      } finally {
+        this.looping = false;
       }
     });
   }
@@ -89,7 +119,8 @@ export default class ModsUpdates extends View {
     if (plan) run("tab.new", plan);
   }
 
-  render() {
+  render(cx) {
+    if (this.paused && !isHidden()) this.startLoop(cx);
     const t = theme();
     const bar = h_flex().size_full().px(14).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8);
     const herdr = this.plan() && isOutdated(version.mods, state().remote);

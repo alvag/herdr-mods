@@ -7,9 +7,21 @@ Forked from [`nozikov/herdr-usage-limits`](https://github.com/nozikov/herdr-usag
 (MIT, tree `f593713b83c5d1852733250d3f175721dd1ac6ec`). Upstream providers
 (Claude, Codex) are unchanged; the fork adds the OpenCode Go provider.
 
-The installer wires it into the `my-main` layout's status bar by itself
-(`scripts/wire/usage-limits.mjs`): between `workspace-status` and the
-`mods-updates` notifier, order-independent with that hook, and safe to rerun.
+The installer wires it into the `my-main` layout's bottom status row by itself
+(`scripts/wire/usage-limits.mjs`):
+
+- On Herdr 0.1.20 `main` layouts (which have no built-in `status` block), it
+  appends a 32 px `status` row to `work` after `work-bottom` (matching
+  `sidebar-footer`'s 32 px height) containing `workspace-status` (`status-main`)
+  and `usage-limits` — and `mods-updates` (`status-updates`) at the right when
+  both hooks run.
+- On legacy layouts with an existing `status` block, it turns that block into a
+  row preserving its height and places `usage-limits` between `workspace-status`
+  and `mods-updates`.
+
+Both hooks are order-independent and safe to rerun. Periodic ticks skip fetching
+while `window()?.visible` is `false` and resume due provider fetches on render
+when the window becomes visible again.
 
 ## OpenCode Go provider
 

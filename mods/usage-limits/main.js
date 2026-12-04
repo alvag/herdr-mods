@@ -32,6 +32,7 @@ const PANEL_CLOSE_DELAY = 300;      // ms, lets the pointer cross from the bar t
 
 const now = () => Math.floor(Date.now() / 1000);
 const states = () => shared(KEY_STATE) ?? {};
+const isHidden = () => herdr.window?.()?.visible === false;
 
 function levelColor(level, t) {
   if (level === "hot") return t.ansi1 ?? t.blocked;
@@ -58,6 +59,7 @@ export default class UsageLimits extends View {
     this.sessionBusy = false;
     this.lastFetch = {};   // providerId → epoch s of last attempt
     this.busy = {};        // providerId → fetch in flight
+    this.paused = false;
     this.seenRefresh = shared(KEY_REFRESH) ?? 0;
     this.tick(cx, true);
     cx.timer.every(60 * 1000, (cx) => this.tick(cx, false));
@@ -66,6 +68,11 @@ export default class UsageLimits extends View {
   // Fetch whatever is due, then redraw (countdowns and pace move every minute).
   tick(cx, force) {
     if (typeof herdr.checking === "function" && herdr.checking()) return;
+    if (isHidden()) {
+      this.paused = true;
+      return;
+    }
+    this.paused = false;
     const st = states();
     for (const p of PROVIDERS) {
       const every = st[p.id]?.installed === false ? MISSING_EVERY : FETCH_EVERY;
@@ -335,6 +342,7 @@ export default class UsageLimits extends View {
       this.session = null;
       this.readSession(cx);
     }
+    if (this.paused && !isHidden()) this.tick(cx, false);
     const asked = shared(KEY_REFRESH) ?? 0;
     if (asked !== this.seenRefresh) {
       this.seenRefresh = asked;

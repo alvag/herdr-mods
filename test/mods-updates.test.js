@@ -131,6 +131,34 @@ test("layout: no status block fails naming the file", () => {
   assert.throws(() => withUpdatesBlock({ id: "root", type: "row", children: [] }, "my-main.json"), /my-main\.json: status block not found/);
 });
 
+const layout0120 = () => ({
+  id: "root", type: "row", children: [
+    { id: "sidebar", type: "column", size: { px: 268 }, children: [
+      { id: "sidebar-footer", type: "block", size: { px: 32 }, content: { mod: "sheet-side", props: { part: "foot" } } },
+    ] },
+    { id: "work", type: "column", resizable: false, children: [
+      { id: "tabs", type: "block", size: { px: 46 }, content: { mod: "sheet-tabs" } },
+      { id: "work-body", type: "row", resizable: false, children: [] },
+      { id: "work-bottom", type: "row", size: { px: 8 }, children: [] },
+    ] },
+  ],
+});
+
+test("layout 0.1.20: appends a 32 px status row after work-bottom with workspace-status and the notifier", () => {
+  const out = withUpdatesBlock(layout0120(), "my-main.json");
+  const work = out.children[1];
+  assert.equal(work.children.length, 4);
+  assert.equal(work.children[2].id, "work-bottom");
+  assert.deepEqual(work.children[3], {
+    id: "status", type: "row", size: { px: 32 }, resizable: false,
+    children: [
+      { id: "status-main", type: "block", content: { mod: "workspace-status" }, size: { weight: 1 } },
+      { id: "status-updates", type: "block", content: { mod: "mods-updates" }, size: { px: 110 } },
+    ],
+  });
+  assert.equal(withUpdatesBlock(out, "my-main.json"), null, "second run is a no-op");
+});
+
 test("a check nobody answered (offline) is tried again in an hour, not a day", () => {
   assert.equal(nextCheckMs(true), DAY);
   assert.equal(nextCheckMs(false), HOUR);

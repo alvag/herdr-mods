@@ -14,7 +14,7 @@ npm run install-mod -- mods-updates               # from a clone
 ## What it does
 
 - Reserves 110 px at the right of the status bar of `my-main`. While nothing is behind it shows a dim check and **up to date**, once a check has answered; before any answer (never checked, or offline since install) it stays empty. "Up to date" is as of the last check that answered.
-- Compares the installed commit with GitHub's `main` when Herdr starts, right after each install or update, and once a day. When `main` is ahead, the block shows **herdr-mods ↑** and one notification appears per new commit (restarts don't repeat it).
+- Compares the installed commit with GitHub's `main` when Herdr starts, right after each install or update, and once a day. Checks pause while `window()?.visible` is `false` (hidden/minimized/covered window) and resume on the next render once the window is visible again. When `main` is ahead, the block shows **herdr-mods ↑** and one notification appears per new commit (restarts don't repeat it).
 - Clicking the block or the notification opens a tab, `Update herdr-mods`, that runs the update for the mods installed here:
   - installed with `npx`: `npx --yes github:alvag/herdr-mods <mods>`
   - installed from a clone: `git pull --ff-only && npm run install-mod -- <mods>`, in that clone
@@ -48,9 +48,14 @@ One `git ls-remote https://github.com/alvag/herdr-mods.git refs/heads/main` per 
 
 ## Wiring (`scripts/wire/mods-updates.mjs`)
 
-Clones the `main` layout as `my-main` if it doesn't exist yet, and turns its `status` block into a row (28 px): `status-main` (Herdr's `workspace-status`, flexible) and `status-updates` (`mods-updates`, 110 px). Running it again changes nothing. If Herdr moves or renames the `status` block, it stops and names the file.
+Clones the `main` layout as `my-main` if it doesn't exist yet, then adds the bottom `status` row:
 
-`my-main` is shared with [`open-in-editor`](open-in-editor.md) and [`file-actions`](file-actions.md); each one patches only its own part.
+- On Herdr 0.1.20 `main` layouts (which have no built-in `status` block), appends a 32 px `status` row to `work` after `work-bottom` (matching `sidebar-footer`'s 32 px height) containing `status-main` (Herdr's `workspace-status`, flexible) and `status-updates` (`mods-updates`, 110 px). When [`usage-limits`](usage-limits.md) is also wired, the row holds `workspace-status`, `usage-limits`, and `mods-updates` in that order regardless of which hook ran first.
+- On legacy layouts that already have a `status` block, turns it into a row keeping its original height (e.g. 28 px).
+
+Running it again changes nothing. If neither `status` nor `work` exists in the layout, it stops and names the file.
+
+`my-main` is shared with [`open-in-editor`](open-in-editor.md), [`file-actions`](file-actions.md), and [`usage-limits`](usage-limits.md); each one patches only its own part.
 
 ## Limits
 

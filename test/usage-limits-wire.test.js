@@ -58,3 +58,44 @@ test("notifier hook: a status row made by the usage-limits hook still gets its b
   assert.deepEqual(row.children[2], UPDATES);
   assert.equal(withUpdatesBlock(out, "f"), null, "second run is a no-op");
 });
+
+const STATUS_MAIN = { id: "status-main", type: "block", content: { mod: "workspace-status" }, size: { weight: 1 } };
+
+const layout0120 = () => ({
+  id: "root", type: "row", children: [
+    { id: "sidebar", type: "column", size: { px: 268 }, children: [
+      { id: "sidebar-footer", type: "block", size: { px: 32 }, content: { mod: "sheet-side", props: { part: "foot" } } },
+    ] },
+    { id: "work", type: "column", resizable: false, children: [
+      { id: "tabs", type: "block", size: { px: 46 }, content: { mod: "sheet-tabs" } },
+      { id: "work-body", type: "row", resizable: false, children: [] },
+      { id: "work-bottom", type: "row", size: { px: 8 }, children: [] },
+    ] },
+  ],
+});
+
+test("layout 0.1.20: appends a 32 px status row after work-bottom with workspace-status and usage-limits", () => {
+  const out = withLimitsBlock(layout0120(), "my-main.json");
+  const work = out.children[1];
+  assert.equal(work.children.length, 4);
+  assert.equal(work.children[2].id, "work-bottom");
+  assert.deepEqual(work.children[3], {
+    id: "status", type: "row", size: { px: 32 }, resizable: false,
+    children: [STATUS_MAIN, LIMITS],
+  });
+  assert.equal(withLimitsBlock(out, "my-main.json"), null, "second run is a no-op");
+});
+
+test("layout 0.1.20: hooks are order-independent, align at 32 px, and are idempotent", () => {
+  const limitsFirst = withUpdatesBlock(withLimitsBlock(layout0120(), "f"), "f");
+  const updatesFirst = withLimitsBlock(withUpdatesBlock(layout0120(), "f"), "f");
+  const expected = {
+    id: "status", type: "row", size: { px: 32 }, resizable: false,
+    children: [STATUS_MAIN, LIMITS, UPDATES],
+  };
+  assert.deepEqual(limitsFirst.children[1].children[3], expected);
+  assert.deepEqual(updatesFirst.children[1].children[3], expected);
+  assert.deepEqual(limitsFirst, updatesFirst);
+  assert.equal(withLimitsBlock(limitsFirst, "f"), null);
+  assert.equal(withUpdatesBlock(limitsFirst, "f"), null);
+});
